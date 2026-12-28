@@ -21,7 +21,7 @@ jobs:
   app:
     strategy:
       matrix:
-        os: [macos-latest, windows-latest]
+        os: [macos-26-intel, windows-latest]
     runs-on: ${{ matrix.os }}
     defaults:
       run:
