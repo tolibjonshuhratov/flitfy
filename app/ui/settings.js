@@ -63,12 +63,13 @@
     }).join('');
   }
 
+  const speed = () => `${Math.round(config.sensitivity * 100)}%`;
   function generalPanel() {
     const o = config.overlay;
     const places = ['t', 'c', 'b'].flatMap((r) => ['l', 'c', 'r'].map((c) => r + c));
     return `<div class="block" style="border:0;padding-top:0"><b>${t.shortcut}</b>${keyRow('main', config.shortcut)}</div>
       <div class="block"><b>${t.mode}</b>${seg('mode', config.mode, [['touch', t.touch], ['press', t.hard]])}</div>
-      <div class="block"><b><label for="sensitivity">${t.sensitivity}</label></b><input type="range" id="sensitivity" min="0.4" max="2.5" step="0.1" value="${config.sensitivity}"><div class="ends"><span>${t.slow}</span><span>${t.fast}</span></div></div>
+      <div class="block"><b class="value"><label for="sensitivity">${t.sensitivity}</label><output id="speed" for="sensitivity">${speed()}</output></b><input type="range" id="sensitivity" min="0.2" max="2.5" step="0.1" value="${config.sensitivity}"><div class="ends"><span>${t.slow}</span><span>${t.fast}</span></div></div>
       ${check('overlay', `<b style="font-weight:600">${t.overlay}</b><br><span class="note">${t.overlayHelp}</span>`, o.show).replace('class="row"', 'class="row block"')}
       ${o.show ? `<div class="row" style="border:0;padding-bottom:12px"><span>${t.place}</span><div class="place">${places.map((p) => `<button id="place-${p}" data-set="position" data-v="${p}" aria-label="${t.place} ${p}" aria-pressed="${p === o.position}"></button>`).join('')}</div></div>
       <div class="row" style="border:0"><label for="size">${t.size}</label><input type="range" id="size" style="width:132px" min="160" max="340" step="10" value="${o.size}"></div>` : ''}
@@ -156,7 +157,7 @@
     if (id === 'own' && checked) record(picked);
   });
   $('panel').addEventListener('input', (e) => {
-    if (e.target.id === 'sensitivity') config.sensitivity = +e.target.value;
+    if (e.target.id === 'sensitivity') { config.sensitivity = +e.target.value; $('speed').textContent = speed(); }
     else if (e.target.id === 'size') config.overlay.size = +e.target.value;
     else return;
     save();

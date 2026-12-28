@@ -13,7 +13,9 @@ const DEAD_ZONE: f32 = 0.015;
 /// Sideways movement that shows that the person is only moving the pointer.
 const SIDE_LIMIT: f32 = 0.05;
 /// Slide across the whole trackpad = this share of the full range.
-const GAIN: f32 = 1.35;
+const GAIN: f32 = 1.0;
+/// A resting finger trembles by less than this.
+const TREMBLE: f32 = 0.004;
 /// Movement from one tab to the next.
 const TAB_STEP: f32 = 0.09;
 /// Pressing the shortcut while the pointer is moving must not grab the finger.
@@ -379,7 +381,11 @@ impl Engine {
                 self.out.push(Event::Tab { next: n as f32 * sign > 0.0 });
             }
             along = last + n as f32 * step;
-        } else if along != last {
+        } else {
+            // The level follows as if pulled by a short string, so trembling never turns it back.
+            along = last.clamp(along - TREMBLE, along + TREMBLE);
+        }
+        if action != Action::Tabs && along != last {
             self.out.push(Event::Adjust(action, (along - last) * GAIN * self.cfg.sensitivity * sign));
         }
         self.finger = Finger::Held { zone, id, from, last: along, moved };
@@ -463,8 +469,24 @@ mod tests {
         assert!(!e.mouse(Mouse::Move));
         let ev = e.drain();
         let v = total(&ev, Action::Volume);
-        assert!(v > 0.55 && v < 0.7, "{v}");
+        assert!(v > 0.4 && v < 0.5, "{v}");
         assert!(ev.contains(&Event::End(Action::Volume)));
+    }
+
+    #[test]
+    fn trembling_finger_changes_nothing() {
+        let mut e = engine();
+        e.mods(CMD);
+        for i in 0..=10 {
+            e.touch(at(0.9, 0.7 - i as f32 * 0.02));
+        }
+        e.drain();
+        for i in 0..40 {
+            e.touch(at(0.9, 0.5 + if i % 2 == 0 { 0.003 } else { -0.003 }));
+        }
+        let ev = e.drain();
+        assert!(ev.iter().all(|e| !matches!(e, Event::Adjust(_, d) if *d < 0.0)));
+        assert!(total(&ev, Action::Volume) < 0.004);
     }
 
     #[test]
@@ -563,7 +585,7 @@ mod tests {
         e.touch(at(0.9, 0.4));
         e.touch(at(0.9, 0.3));
         assert!(e.mouse(Mouse::Up(0)));
-        assert!(total(&e.drain(), Action::Volume) > 0.1);
+        assert!(total(&e.drain(), Action::Volume) > 0.08);
         e.touch(at(0.9, 0.1));
         assert_eq!(total(&e.drain(), Action::Volume), 0.0);
     }
@@ -584,7 +606,7 @@ mod tests {
         e.touch(at(0.1, 0.5));
         e.touch(at(0.1, 0.55));
         e.touch(at(0.1, 0.65));
-        assert!(total(&e.drain(), Action::Brightness) < -0.1);
+        assert!(total(&e.drain(), Action::Brightness) < -0.08);
         assert!(e.key("KeyB", false));
         assert!(!e.holding());
     }

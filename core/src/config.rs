@@ -160,7 +160,7 @@ impl Config {
         if !self.shortcut.valid() {
             self.shortcut = default_shortcut();
         }
-        self.sensitivity = num(self.sensitivity, 0.4, 2.5, 1.0);
+        self.sensitivity = num(self.sensitivity, 0.2, 2.5, 1.0);
         self.overlay.size = self.overlay.size.clamp(160, 340);
         let p = self.overlay.position.as_bytes();
         if p.len() != 2 || !b"tcb".contains(&p[0]) || !b"lcr".contains(&p[1]) {

@@ -62,3 +62,4 @@ input[type=range] { width: 100%; accent-color: var(--ink); margin: 4px 0 }
 .place button[aria-pressed=true]::after { width: 22px; height: 16px; background: var(--ink) }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important } }
 #pad .zone.on::before { opacity: .35 }
+.block > b.value { display: flex; justify-content: space-between; font-variant-numeric: tabular-nums }

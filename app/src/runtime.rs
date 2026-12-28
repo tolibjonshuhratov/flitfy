@@ -15,9 +15,15 @@ const HINT_LINGER: Duration = Duration::from_millis(120);
 const HUD_LINGER: Duration = Duration::from_millis(1100);
 const FRAME: Duration = Duration::from_millis(8);
 /// Time in which the level covers most of the way to the finger. Hides the steps of the trackpad.
-const EASE: f32 = 0.022;
-/// The system needs this long to act on a key press.
-const NUDGE_LAG: Duration = Duration::from_millis(80);
+const EASE: f32 = 0.04;
+/// The system acts on a key press within this time, or not at all.
+const NUDGE_LAG: Duration = Duration::from_millis(200);
+/// Pause between two key presses while the finger moves slowly.
+const NUDGE_GAP: Duration = Duration::from_millis(16);
+/// A level that stays the same for so long has arrived.
+const STILL: Duration = Duration::from_millis(24);
+/// Key presses without an effect, after which that way is given up.
+const MISSES: u8 = 4;
 
 enum Msg {
     Engine(Event),
@@ -114,13 +120,23 @@ struct Motion {
     level: f32,
     target: f32,
     at: Instant,
-    up: bool,
-    nudged: Instant,
-    /// Moved since the system last showed its indicator.
-    fresh: bool,
-    /// Set the exact level again after a nudge, which moves it by one step.
-    settle: Option<Instant>,
+    /// When the indicator was last asked for.
+    nudged: Option<Instant>,
+    /// A key press whose effect has not been seen yet. Nothing else may touch the level then:
+    /// two hands on it at once would make it tremble.
+    press: Option<Press>,
+    /// There is something left to do.
+    busy: bool,
     ended: bool,
+}
+
+struct Press {
+    at: Instant,
+    from: f32,
+    /// How far the press moves the level; negative is down.
+    by: f32,
+    /// The latest level and since when. Some systems take several frames to get there.
+    seen: (f32, Instant),
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -138,6 +154,7 @@ struct Worker {
     /// The key press (route, step) that makes the system show its indicator, if any.
     /// Found out at the first slide.
     native: HashMap<Action, Option<(usize, f32)>>,
+    misses: u8,
     /// What the small window has to change to, and when.
     due: Option<(Instant, Window)>,
     window: Window,
@@ -150,6 +167,7 @@ impl Worker {
             controls: platform::Controls::new(),
             motion: None,
             native: HashMap::new(),
+            misses: 0,
             due: None,
             window: Window::Hidden,
         }
@@ -162,7 +180,7 @@ impl Worker {
     fn run(mut self, rx: Receiver<Msg>) {
         loop {
             let now = Instant::now();
-            let frame = self.motion.as_ref().filter(|m| m.busy()).map(|_| now + FRAME);
+            let frame = self.motion.as_ref().filter(|m| m.busy).map(|_| now + FRAME);
             let wake = [frame, self.due.map(|d| d.0)].into_iter().flatten().min();
             let first = match wake {
                 Some(at) => rx.recv_timeout(at.saturating_duration_since(now)),
@@ -226,12 +244,11 @@ impl Worker {
                 }
                 Event::Adjust(a, d) => {
                     if let Some(m) = self.motion.as_mut().filter(|m| m.action == a) {
-                        if !m.busy() {
+                        if !m.busy {
                             m.at = Instant::now();
                         }
                         m.target = (m.target + d).clamp(0.0, 1.0);
-                        m.up = d > 0.0;
-                        m.fresh = true;
+                        m.busy = true;
                     }
                 }
                 Event::Tab { next } => {
@@ -258,56 +275,111 @@ impl Worker {
     /// One frame of the motion.
     fn advance(&mut self) {
         let Some(mut m) = self.motion.take() else { return };
-        let now = Instant::now();
-        if m.level != m.target {
-            let part = 1.0 - (-(now - m.at).as_secs_f32() / EASE).exp();
-            m.level += (m.target - m.level) * part;
-            if (m.target - m.level).abs() < 0.002 {
-                m.level = m.target;
+        if m.busy {
+            let now = Instant::now();
+            if self.landed(&mut m, now) {
+                let gap = m.target - m.level;
+                if !self.native.contains_key(&m.action) && gap.abs() > 0.004 {
+                    self.find_route(&mut m);
+                }
+                match self.native.get(&m.action).copied().flatten() {
+                    Some((route, step)) => self.with_system(&mut m, now, route, step),
+                    None => self.alone(&mut m, now),
+                }
             }
-            m.at = now;
-            m.settle = None;
-            self.controls.set(m.action, m.level);
-            self.ui(Ui::Level { action: m.action, level: m.level });
-        } else if m.settle.is_some_and(|t| now >= t) {
-            m.settle = None;
-            self.controls.set(m.action, m.level);
         }
-        let arrived = m.level == m.target;
-        if m.fresh && (arrived || now - m.nudged >= platform::NUDGE_EVERY) {
-            m.fresh = !arrived;
-            self.indicate(&mut m, arrived);
-        }
-        if m.busy() || !m.ended {
+        if m.busy || !m.ended {
             self.motion = Some(m);
         }
     }
 
-    /// Shows how much it is now, with the system's own indicator wherever there is one.
-    fn indicate(&mut self, m: &mut Motion, arrived: bool) {
-        match self.native.get(&m.action).copied() {
-            Some(Some((route, step))) => {
-                if arrived {
-                    // One step back first, so that the system's step ends at the right number.
-                    let back = if m.up { m.level - step } else { m.level + step };
-                    self.controls.set(m.action, back.clamp(0.0, 1.0));
-                }
-                self.controls.nudge(m.action, m.up, route);
-                m.nudged = Instant::now();
-                m.settle = Some(m.nudged + NUDGE_LAG);
-                return;
-            }
-            Some(None) => {}
-            None => {
-                let found = self.find_route(m);
-                m.nudged = Instant::now();
-                m.settle = Some(m.nudged + NUDGE_LAG);
-                if found {
-                    return;
-                }
-            }
+    /// Has the system acted on the last key press? Then its level is where we go on from.
+    fn landed(&mut self, m: &mut Motion, now: Instant) -> bool {
+        let Some(p) = &mut m.press else { return true };
+        let level = self.controls.get(m.action).unwrap_or(p.from);
+        let part = (level - p.from) / p.by;
+        if level != p.seen.0 {
+            p.seen = (level, now);
         }
-        m.nudged = Instant::now();
+        let done = part > 0.97 || part > 0.1 && now - p.seen.1 >= STILL;
+        if !done && now - p.at < NUDGE_LAG {
+            return false;
+        }
+        if part < 0.1 {
+            self.misses += 1;
+            if self.misses >= MISSES {
+                self.native.insert(m.action, None);
+            }
+        } else {
+            self.misses = 0;
+        }
+        m.press = None;
+        m.at = now;
+        if level != m.level {
+            m.level = level;
+            self.ui(Ui::Level { action: m.action, level });
+        }
+        true
+    }
+
+    /// The system's own keys do the last step of every movement, and so show its indicator with
+    /// the right number. In between the level glides. It only ever moves towards the finger.
+    fn with_system(&mut self, m: &mut Motion, now: Instant, route: usize, step: f32) {
+        let gap = m.target - m.level;
+        let way = gap.signum();
+        let at_end = m.target <= 0.0 || m.target >= 1.0;
+        // Also when it is at the end already: the person sees that it goes no further.
+        let press = gap.abs() >= step - 0.0005 || at_end && (gap.abs() > 0.001 || m.nudged.is_none());
+        if !press {
+            // Less than a step is left. With large steps that is worth setting by hand.
+            if step > 0.03 && gap != 0.0 {
+                self.glide(m, now, m.target);
+            } else {
+                m.busy = false;
+            }
+            return;
+        }
+        let goal = m.target - way * step;
+        let far = (goal - m.level) * way > 0.002;
+        let since = m.nudged.map(|t| now - t);
+        if far && since.is_some_and(|t| t < platform::NUDGE_EVERY) {
+            self.glide(m, now, goal);
+        } else if since.is_none_or(|t| t >= NUDGE_GAP) {
+            let up = if gap == 0.0 { m.target >= 1.0 } else { gap > 0.0 };
+            self.controls.nudge(m.action, up, route);
+            m.nudged = Some(now);
+            let by = gap.abs().min(step) * way;
+            // At the very end nothing will change, so there is nothing to wait for.
+            m.press = (gap.abs() > 0.001).then_some(Press { at: now, from: m.level, by, seen: (m.level, now) });
+        }
+    }
+
+    /// No key of the system helps: set the level, and show an indicator ourselves.
+    fn alone(&mut self, m: &mut Motion, now: Instant) {
+        if m.level != m.target {
+            self.glide(m, now, m.target);
+        }
+        let arrived = m.level == m.target;
+        if arrived || m.nudged.is_none_or(|t| now - t >= platform::NUDGE_EVERY) {
+            m.nudged = Some(now);
+            self.indicate(m);
+        }
+        m.busy = !arrived;
+    }
+
+    fn glide(&mut self, m: &mut Motion, now: Instant, goal: f32) {
+        let part = 1.0 - (-(now - m.at).as_secs_f32() / EASE).exp();
+        m.level += (goal - m.level) * part;
+        if (goal - m.level).abs() < 0.002 {
+            m.level = goal;
+        }
+        m.at = now;
+        self.controls.set(m.action, m.level);
+        self.ui(Ui::Level { action: m.action, level: m.level });
+    }
+
+    /// Shows how much it is now where the system does not do it by itself.
+    fn indicate(&mut self, m: &Motion) {
         if !platform::OWN_HUD {
             self.controls.picture(m.action, m.level);
         // The hint shows the number too.
@@ -316,36 +388,41 @@ impl Worker {
                 self.show(Window::Hud);
                 self.ui(Ui::Level { action: m.action, level: m.level });
             }
-            self.due = Some((m.nudged + HUD_LINGER, Window::Hidden));
+            self.due = Some((Instant::now() + HUD_LINGER, Window::Hidden));
         }
     }
 
     /// First slide of a function: which key press does this system react to?
-    fn find_route(&mut self, m: &Motion) -> bool {
-        // At the end of the range nothing would change, so the answer has to wait.
-        if if m.up { m.level > 0.97 } else { m.level < 0.03 } {
-            return self.controls.nudge(m.action, m.up, 0).is_some();
+    fn find_route(&mut self, m: &mut Motion) {
+        let up = m.target > m.level;
+        // Close to the end a press might change nothing, so the answer has to wait.
+        if if up { m.level > 0.93 } else { m.level < 0.07 } {
+            return;
         }
+        let mut found = None;
         for route in 0.. {
-            let before = self.controls.get(m.action);
-            let Some(step) = self.controls.nudge(m.action, m.up, route) else { break };
+            let Some(step) = self.controls.nudge(m.action, up, route) else { break };
             let works = (0..24).any(|_| {
                 std::thread::sleep(Duration::from_millis(5));
-                let now = self.controls.get(m.action);
-                now.zip(before).is_some_and(|(a, b)| (a - b).abs() > 0.002)
+                self.controls.get(m.action).is_some_and(|v| (v - m.level).abs() > step * 0.7)
             });
             if works {
-                self.native.insert(m.action, Some((route, step)));
-                return true;
+                found = Some((route, step));
+                break;
             }
         }
-        self.native.insert(m.action, None);
-        false
+        self.misses = 0;
+        self.native.insert(m.action, found);
+        m.level = self.controls.get(m.action).unwrap_or(m.level);
+        m.at = Instant::now();
+        if found.is_some() {
+            m.nudged = Some(m.at);
+        }
     }
 
     /// Jumps to the end of a motion that another one replaces.
     fn finish(&mut self) {
-        if let Some(m) = self.motion.take().filter(|m| m.busy()) {
+        if let Some(m) = self.motion.take().filter(|m| m.busy) {
             self.controls.set(m.action, m.target);
         }
     }
@@ -363,22 +440,7 @@ impl Worker {
 
 impl Motion {
     fn new(action: Action, level: f32) -> Self {
-        let now = Instant::now();
-        Self {
-            action,
-            level,
-            target: level,
-            at: now,
-            up: true,
-            // The first movement shows the indicator at once.
-            nudged: now.checked_sub(platform::NUDGE_EVERY).unwrap_or(now),
-            fresh: false,
-            settle: None,
-            ended: false,
-        }
-    }
-    fn busy(&self) -> bool {
-        self.level != self.target || self.fresh || self.settle.is_some()
+        Self { action, level, target: level, at: Instant::now(), nudged: None, press: None, busy: false, ended: false }
     }
 }
 
