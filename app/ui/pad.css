@@ -1,0 +1,13 @@
+:root { --brightness: #ffc42e; --volume: #ff6242; --keyboard: #6ea8ff; --track: #c9a6ff; --on: #231f20 }
+.zone { position: absolute; padding: 0; display: grid; place-items: center; color: var(--on) }
+.zone[hidden], .finger[hidden] { display: none }
+.zone::before, .fill { content: ''; position: absolute; inset: 3px; border-radius: 12px }
+.zone::before { background: var(--c); opacity: .5 }
+.fill { background: var(--c); opacity: 0; clip-path: inset(calc((1 - var(--level, 0)) * 100%) 0 0 0 round 12px) }
+.horizontal .fill { clip-path: inset(0 calc((1 - var(--level, 0)) * 100%) 0 0 round 12px) }
+.on .fill { opacity: 1 }
+.track .fill { clip-path: none }
+.brightness { --c: var(--brightness) } .volume { --c: var(--volume) } .keyboard { --c: var(--keyboard) } .track { --c: var(--track) }
+.ico { width: 24px; height: 24px; position: relative }
+.off { opacity: .3 }
+.finger { position: absolute; width: 26px; height: 26px; margin: -13px; border-radius: 50%; background: #fff; border: 3px solid var(--on); pointer-events: none; z-index: 5 }

@@ -1,0 +1,9 @@
+* { box-sizing: border-box }
+html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; user-select: none; -webkit-user-select: none; cursor: default }
+main { position: absolute; inset: 6px; padding: 10px; border-radius: 24px; background: #fffffff2; border: 1px solid #231f2022; display: grid; grid-template-rows: 1fr auto; gap: 8px; color: #231f20; font: 600 13px/1.2 system-ui, 'Segoe UI', sans-serif }
+#pad { position: relative; border-radius: 15px; background: #ecebea }
+#pad .ico { width: 20px; height: 20px }
+#pad .zone::before, #pad .fill { inset: 2px }
+p { margin: 0; height: 22px; display: flex; align-items: center; justify-content: space-between; padding: 0 5px; font-variant-numeric: tabular-nums }
+#v { font-size: 17px }
+@media (prefers-color-scheme: dark) { main { background: #262223f2; color: #fff; border-color: #ffffff24 } #pad { background: #3a3536 } }

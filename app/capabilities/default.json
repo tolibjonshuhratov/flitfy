@@ -1,0 +1,6 @@
+{
+  "identifier": "default",
+  "description": "Both windows only listen to events and call Flitfy's own commands",
+  "windows": ["settings", "overlay"],
+  "permissions": ["core:event:allow-listen", "core:event:allow-unlisten"]
+}
