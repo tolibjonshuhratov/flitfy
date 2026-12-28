@@ -18,7 +18,28 @@ env:
   TAURI: npx --yes @tauri-apps/cli@2
 
 jobs:
+  # Did anything but the website change? If not, the published installers stay as they are.
+  # "Run workflow" on the Actions page always builds everything.
+  scope:
+    runs-on: ubuntu-latest
+    outputs: { app: "${{ steps.look.outputs.app }}" }
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - id: look
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          APP=true
+          if [ "$GITHUB_EVENT_NAME" = push ] && FILES=$(git diff --name-only "$BEFORE" "$GITHUB_SHA"); then
+            echo "$FILES"
+            echo "$FILES" | grep -qvE '^(site/|\.github/|README\.md$|\.git[a-z]+$)' || APP=false
+          fi
+          echo "app=$APP" | tee -a "$GITHUB_OUTPUT"
+
   app:
+    needs: scope
+    if: needs.scope.outputs.app == 'true'
     strategy:
       matrix:
         os: [macos-26-intel, windows-latest]
@@ -80,18 +101,34 @@ jobs:
         with: { name: "Flitfy-${{ runner.os }}", path: out }
 
   site:
-    needs: app
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: [scope, app]
+    if: >-
+      !cancelled() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' &&
+      (needs.app.result == 'success' || (needs.app.result == 'skipped' && needs.scope.outputs.app == 'false'))
+    env:
+      APP: ${{ needs.scope.outputs.app }}
     runs-on: ubuntu-latest
     permissions: { pages: write, id-token: write }
     environment: { name: github-pages, url: "${{ steps.deploy.outputs.page_url }}" }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
+        if: env.APP == 'true'
         with: { pattern: "Flitfy-*", path: site/downloads, merge-multiple: true }
       - run: |
           V=$(python3 -c "import json;print(json.load(open('app/tauri.conf.json'))['version'].rsplit('.',1)[0])")
-          python3 tools/release.py latest site/downloads "$V.$BUILD"
+          if [ "$APP" = true ]; then
+            python3 tools/release.py latest site/downloads "$V.$BUILD"
+          else
+            mkdir -p site/downloads
+            for f in files.json latest.json Flitfy-mac.dmg Flitfy-windows.exe Flitfy.app.tar.gz; do
+              curl -fsSL --retry 5 --retry-all-errors -o "site/downloads/$f" "https://tolibjonshuhratov.github.io/flitfy/downloads/$f?v=$V.$BUILD"
+            done
+            python3 -m json.tool site/downloads/latest.json
+          fi
+          # New addresses for each version, so that browsers do not mix old and new files.
+          sed -i -E "s/(href|src)=\"((pad|site)\.(css|js))\"/\1=\"\2?v=$V.$BUILD\"/" site/index.html
+          sed -i "s#downloads/\${f}\"#downloads/\${f}?v=$V.$BUILD\"#; s#downloads/files.json#&?v=$V.$BUILD#" site/site.js
       # A name of its own for each attempt, so that "Re-run failed jobs" works.
       - uses: actions/upload-pages-artifact@v3
         with: { path: site, name: "pages-${{ github.run_attempt }}" }

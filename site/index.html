@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <title>Flitfy</title>
-<meta name="claude:search" content="Website of Flitfy, a small Mac and Windows app that turns parts of the trackpad into sliders for volume, screen brightness, keyboard light and browser tabs. A drawn laptop on a coral ground can be tried with the pointer. Below: how it works, settings, what each system supports, installation and downloads. In Uzbek and English.">
+<meta name="claude:search" content="Website of Flitfy, a small Mac and Windows app that turns parts of the trackpad into sliders for volume, screen brightness, keyboard light and browser tabs. A detailed open laptop on a deep wine ground plays a demo and can be tried with the pointer. Below: the four functions in large colour tiles, how it works, settings, installation and downloads. In Uzbek and English.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="description" content="Mac va Windows noutbuklari uchun: ovoz, ekran yorug'ligi va klaviatura chirog'ini trackpad bilan boshqaring.">
-<meta name="theme-color" content="#ff6242">
+<meta name="theme-color" content="#220a11">
 <link rel="icon" href="icon.svg">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;600;700&display=swap">
 <link rel="stylesheet" href="pad.css">
 <link rel="stylesheet" href="site.css">
 </head>
@@ -16,6 +16,7 @@
 <header class="band hero">
   <nav>
     <a class="brand" href="#top" id="top"><span class="logo"></span>Flitfy</a>
+    <a href="#what" data-t="navWhat">Imkoniyatlar</a>
     <a href="#how" data-t="navHow">Qanday ishlaydi</a>
     <a href="#install" data-t="navInstall">O'rnatish</a>
     <button id="lang" lang="en">English</button>
@@ -23,68 +24,86 @@
   <div class="split">
     <div>
       <h1 data-t="title">Ovoz va yorug'lik barmog'ingiz ostida</h1>
-      <p class="lead" data-t="lead">Tugmani ushlab turing va trackpad chetida barmog'ingizni suring. Ovoz, ekran yorug'ligi va klaviatura chirog'i shu zahoti o'zgaradi, foizi esa ekranda ko'rinadi.</p>
+      <p class="lead" data-t="lead">Bitta tugmani ushlab, trackpad chetida barmog'ingizni suring. Kerakli narsa shu zahoti o'zgaradi.</p>
       <div class="get"></div>
-      <p class="small" data-t="req">macOS 11 va undan yangi. Windows 10 va 11. Trackpadli noutbuklar uchun.</p>
+      <p class="small" data-t="req">Bepul. macOS 11 va undan yangi, Windows 10 va 11. Trackpadli noutbuklar uchun.</p>
     </div>
     <figure>
       <div id="laptop">
         <div id="lid"><div id="screen">
+          <svg id="wall" viewBox="0 0 156 100" preserveAspectRatio="none" aria-hidden="true"><defs>
+            <linearGradient id="w0" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#2b1140"/><stop offset=".6" stop-color="#b13a5f"/><stop offset="1" stop-color="#ff9468"/></linearGradient>
+            <linearGradient id="w1" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#ffb27a"/><stop offset="1" stop-color="#ff6242"/></linearGradient>
+            <linearGradient id="w2" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#e2476a"/><stop offset="1" stop-color="#8a2160"/></linearGradient>
+            <linearGradient id="w3" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#6b1d5e"/><stop offset="1" stop-color="#2a0f3a"/></linearGradient></defs>
+            <path fill="url(#w0)" d="M0 0h156v100H0z"/><circle cx="118" cy="40" r="15" fill="#ffd9a8"/>
+            <path fill="url(#w1)" d="M0 62C30 40 56 44 84 58s50 10 72-8v50H0z"/><path fill="url(#w2)" d="M0 70c26-10 44 2 66 10s56 2 90-20v40H0z"/><path fill="url(#w3)" d="M0 78c30 2 48 14 76 14s52-14 80-14v22H0z"/></svg>
           <div id="bar"><b>Flitfy</b><span>File</span><span>Edit</span><span>View</span><i></i><span class="logo"></span><span id="clock"></span></div>
           <div id="win"><div id="tabs"></div><div id="page"></div></div>
+          <div id="dock" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div>
           <div id="hud"><span id="hud-t"></span><b id="hud-v"></b><div><i></i></div></div>
           <div id="dim"></div>
+          <div id="glass"></div>
         </div><div id="notch"></div></div>
         <div id="hinge"></div>
         <div id="deck"><div class="grille"></div><div id="keys"></div><div class="grille"></div><div id="pad"></div></div>
       </div>
-      <figcaption data-t="try">Sinab ko'ring: trackpadning rangli joylarini bosib suring.</figcaption>
+      <figcaption data-t="try">Sinab ko'ring: trackpadning rangli joylarida suring.</figcaption>
     </figure>
   </div>
 </header>
 
 <main>
-<section class="band" id="how">
+<section class="band" id="what">
+  <h2 data-t="whatT">Trackpadning to'rt cheti, to'rtta boshqaruv</h2>
+  <ul class="tiles">
+    <li class="volume">
+      <svg class="art" viewBox="380 180 230 230" preserveAspectRatio="xMaxYMax meet" aria-hidden="true"><circle cx="470" cy="300" r="130" fill="none" stroke="#231f20" stroke-opacity="0.9" stroke-width="26"/><circle cx="470" cy="300" r="200" fill="none" stroke="#231f20" stroke-opacity=".26" stroke-width="26"/><circle cx="470" cy="300" r="270" fill="none" stroke="#231f20" stroke-opacity=".14" stroke-width="26"/><circle cx="470" cy="300" r="340" fill="none" stroke="#231f20" stroke-opacity=".07" stroke-width="26"/><path d="M396 262h46l62-54v184l-62-54h-46z" fill="#231f20"/><path d="M470 160v-60h140v320H470z" fill="none"/></svg>
+      <div><h3 data-t="volume">Ovoz</h3><p data-t="volumeP">O'ng chetda tepaga yoki pastga suring.</p><p class="where" data-t="volumeW">Mac va Windows</p></div>
+      <div class="mini" id="mini-volume"></div>
+    </li>
+    <li class="brightness">
+      <svg class="art" viewBox="240 190 360 210" preserveAspectRatio="xMidYMax meet" aria-hidden="true"><defs><linearGradient id="sun" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#fff6cf"/><stop offset="1" stop-color="#ff9d2e"/></linearGradient></defs><path d="M430 420V70" stroke="#231f20" stroke-opacity=".13" stroke-width="20" stroke-linecap="round" stroke-dasharray="80 400" transform="rotate(-90 430 420)"/><path d="M430 420V70" stroke="#231f20" stroke-opacity=".13" stroke-width="20" stroke-linecap="round" stroke-dasharray="80 400" transform="rotate(-72 430 420)"/><path d="M430 420V70" stroke="#231f20" stroke-opacity=".13" stroke-width="20" stroke-linecap="round" stroke-dasharray="80 400" transform="rotate(-54 430 420)"/><path d="M430 420V70" stroke="#231f20" stroke-opacity=".13" stroke-width="20" stroke-linecap="round" stroke-dasharray="80 400" transform="rotate(-36 430 420)"/><path d="M430 420V70" stroke="#231f20" stroke-opacity=".13" stroke-width="20" stroke-linecap="round" stroke-dasharray="80 400" transform="rotate(-18 430 420)"/><path d="M430 420V70" stroke="#231f20" stroke-opacity=".13" stroke-width="20" stroke-linecap="round" stroke-dasharray="80 400" transform="rotate(0 430 420)"/><path d="M430 420V70" stroke="#231f20" stroke-opacity=".13" stroke-width="20" stroke-linecap="round" stroke-dasharray="80 400" transform="rotate(18 430 420)"/><path d="M430 420V70" stroke="#231f20" stroke-opacity=".13" stroke-width="20" stroke-linecap="round" stroke-dasharray="80 400" transform="rotate(36 430 420)"/><path d="M430 420V70" stroke="#231f20" stroke-opacity=".13" stroke-width="20" stroke-linecap="round" stroke-dasharray="80 400" transform="rotate(54 430 420)"/><path d="M430 420V70" stroke="#231f20" stroke-opacity=".13" stroke-width="20" stroke-linecap="round" stroke-dasharray="80 400" transform="rotate(72 430 420)"/><path d="M430 420V70" stroke="#231f20" stroke-opacity=".13" stroke-width="20" stroke-linecap="round" stroke-dasharray="80 400" transform="rotate(90 430 420)"/><circle cx="430" cy="420" r="190" fill="url(#sun)"/></svg>
+      <div><h3 data-t="brightness">Ekran yorug'ligi</h3><p data-t="brightnessP">Chap chetda tepaga yoki pastga suring.</p><p class="where" data-t="brightnessW">Mac va Windows, noutbukning o'z ekrani</p></div>
+      <div class="mini" id="mini-brightness"></div>
+    </li>
+    <li class="keyboard">
+      <svg class="art" viewBox="206 226 300 190" preserveAspectRatio="xMinYMin slice" aria-hidden="true"><defs><linearGradient id="cap" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#3a363c"/><stop offset="1" stop-color="#1d1a1f"/></linearGradient><radialGradient id="glow"><stop stop-color="#fff"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient></defs><ellipse cx="470" cy="330" rx="330" ry="190" fill="url(#glow)" opacity=".85"/><g fill="#fff" font-size="28" font-weight="500" text-anchor="middle"><rect x="214" y="236" width="66" height="66" rx="13" fill="url(#cap)"/><text x="247" y="279">Q</text><rect x="290" y="236" width="66" height="66" rx="13" fill="url(#cap)"/><text x="323" y="279">W</text><rect x="366" y="236" width="66" height="66" rx="13" fill="url(#cap)"/><text x="399" y="279">E</text><rect x="442" y="236" width="66" height="66" rx="13" fill="url(#cap)"/><text x="475" y="279">R</text><rect x="518" y="236" width="66" height="66" rx="13" fill="url(#cap)"/><text x="551" y="279">T</text><rect x="594" y="236" width="66" height="66" rx="13" fill="url(#cap)"/><text x="627" y="279">Y</text><rect x="670" y="236" width="66" height="66" rx="13" fill="url(#cap)"/><text x="703" y="279">U</text><rect x="746" y="236" width="66" height="66" rx="13" fill="url(#cap)"/><text x="779" y="279">I</text><rect x="236" y="312" width="66" height="66" rx="13" fill="url(#cap)"/><text x="269" y="355">A</text><rect x="312" y="312" width="66" height="66" rx="13" fill="url(#cap)"/><text x="345" y="355">S</text><rect x="388" y="312" width="66" height="66" rx="13" fill="url(#cap)"/><text x="421" y="355">D</text><rect x="464" y="312" width="66" height="66" rx="13" fill="url(#cap)"/><text x="497" y="355">F</text><rect x="540" y="312" width="66" height="66" rx="13" fill="url(#cap)"/><text x="573" y="355">G</text><rect x="616" y="312" width="66" height="66" rx="13" fill="url(#cap)"/><text x="649" y="355">H</text><rect x="692" y="312" width="66" height="66" rx="13" fill="url(#cap)"/><text x="725" y="355">J</text><rect x="272" y="388" width="66" height="66" rx="13" fill="url(#cap)"/><text x="305" y="431">Z</text><rect x="348" y="388" width="66" height="66" rx="13" fill="url(#cap)"/><text x="381" y="431">X</text><rect x="424" y="388" width="66" height="66" rx="13" fill="url(#cap)"/><text x="457" y="431">C</text><rect x="500" y="388" width="66" height="66" rx="13" fill="url(#cap)"/><text x="533" y="431">V</text><rect x="576" y="388" width="66" height="66" rx="13" fill="url(#cap)"/><text x="609" y="431">B</text><rect x="652" y="388" width="66" height="66" rx="13" fill="url(#cap)"/><text x="685" y="431">N</text></g></svg>
+      <div><h3 data-t="keyboard">Klaviatura chirog'i</h3><p data-t="keyboardP">Pastki chetda chapga yoki o'ngga suring.</p><p class="where" data-t="keyboardW">Chirog'i bor MacBook'lar, ayrim ASUS va Lenovo noutbuklari</p></div>
+      <div class="mini" id="mini-keyboard"></div>
+    </li>
+    <li class="tabs">
+      <svg class="art" viewBox="206 96 400 310" preserveAspectRatio="xMaxYMax meet" aria-hidden="true"><g transform="translate(216 104)"><rect y="10" width="330" height="240" rx="20" fill="#231f20" opacity=".16"/><rect width="330" height="240" rx="20" fill="#e4d2ff"/><path d="M0 20A20 20 0 0 1 20 0h290a20 20 0 0 1 20 20v22H0z" fill="#231f20" opacity="0.1"/><circle cx="24" cy="21" r="6" fill="#ff5f57"/><circle cx="44" cy="21" r="6" fill="#febc2e"/><circle cx="64" cy="21" r="6" fill="#28c840"/></g><g transform="translate(272 154)"><rect y="10" width="330" height="240" rx="20" fill="#231f20" opacity=".16"/><rect width="330" height="240" rx="20" fill="#f3eaff"/><path d="M0 20A20 20 0 0 1 20 0h290a20 20 0 0 1 20 20v22H0z" fill="#231f20" opacity="0.1"/><circle cx="24" cy="21" r="6" fill="#ff5f57"/><circle cx="44" cy="21" r="6" fill="#febc2e"/><circle cx="64" cy="21" r="6" fill="#28c840"/></g><g transform="translate(328 204)"><rect y="10" width="330" height="240" rx="20" fill="#231f20" opacity=".16"/><rect width="330" height="240" rx="20" fill="#fff"/><path d="M0 20A20 20 0 0 1 20 0h290a20 20 0 0 1 20 20v22H0z" fill="#231f20" opacity="0.08"/><circle cx="24" cy="21" r="6" fill="#ff5f57"/><circle cx="44" cy="21" r="6" fill="#febc2e"/><circle cx="64" cy="21" r="6" fill="#28c840"/></g><path d="M328 446v-70l80-66 70 56 60-40 120 100v20z" fill="#ff6242"/><circle cx="560" cy="290" r="24" fill="#ffc42e"/></svg>
+      <div><h3 data-t="tabs">Tablar</h3><p data-t="tabsP">Tepada suring, ochiq tablar birin-ketin almashadi.</p><p class="where" data-t="tabsW">Mac va Windows</p></div>
+      <div class="mini" id="mini-tabs"></div>
+    </li>
+  </ul>
+</section>
+
+<section class="band rose" id="how">
   <h2 data-t="howT">Uchta harakat, bitta qo'l</h2>
   <ol class="steps">
     <li><div class="pic keys"><kbd>⌘</kbd><kbd>Ctrl</kbd></div><h3 data-t="s1">Tugmani ushlab turing</h3><p data-t="s1p">Macda ⌘, Windowsda Ctrl. Xohlagan tugmangizga yoki ikkita tugmaga almashtirasiz.</p></li>
-    <li><div class="pic"><div class="mini" id="m1"></div></div><h3 data-t="s2">Barmoqni suring</h3><p data-t="s2p">Trackpadni bosish shart emas, yengil teginish yetadi. Kursor joyidan qimirlamaydi.</p></li>
-    <li><div class="pic"><div class="mini" id="m2"></div></div><h3 data-t="s3">Qo'yib yuboring</h3><p data-t="s3p">Trackpad yana oddiy trackpad. ⌘C kabi tugmalar avvalgidek ishlayveradi.</p></li>
+    <li><div class="pic"><div class="mini" id="m1"></div></div><h3 data-t="s2">Barmoqni suring</h3><p data-t="s2p">Yengil teginish yetadi. Kursor joyidan qimirlamaydi, foizi ekranda ko'rinadi.</p></li>
+    <li><div class="pic"><div class="mini plain"></div></div><h3 data-t="s3">Qo'yib yuboring</h3><p data-t="s3p">Trackpad yana oddiy trackpad. ⌘C kabi tugmalar avvalgidek ishlayveradi.</p></li>
   </ol>
 </section>
 
-<section class="band ink">
-  <div class="split wide">
-    <div>
-      <h2 data-t="setT">Har bir joyni o'zingiz belgilaysiz</h2>
-      <dl>
-        <dt data-t="f1">Zonalar</dt><dd data-t="f1p">Trackpad rasmida zonani suring, kattalashtiring yoki o'chiring.</dd>
-        <dt data-t="f2">Alohida tugmalar</dt><dd data-t="f2p">Ovozga bitta tugma, yorug'likka boshqasi. Yoki hammasiga bitta.</dd>
-        <dt data-t="f3">Yengil teginish yoki bosish</dt><dd data-t="f3p">Qaysi biri qulay bo'lsa. Sezgirligi ham sozlanadi.</dd>
-        <dt data-t="f4">Yordamchi oyna</dt><dd data-t="f4p">Tugma bosilganda ekran burchagida qayerda nima borligini ko'rsatadi. O'rganib olgach o'chirib qo'ying: foizni kompyuterning o'z ko'rsatkichi aytib turadi.</dd>
-        <dt data-t="f5">O'zi yangilanadi</dt><dd data-t="f5p">Kichik yangilanishlar siz sezmasdan o'rnatiladi. Kattasi chiqsa, Flitfy sizdan so'raydi.</dd>
-      </dl>
-    </div>
-    <img src="settings.png" width="1960" height="1320" alt="Flitfy sozlamalari oynasi" loading="lazy">
-  </div>
+<section class="band wine">
+  <h2 data-t="setT">Har bir joyni o'zingiz belgilaysiz</h2>
+  <div class="frame"><img src="settings.png" width="1960" height="1320" alt="Flitfy sozlamalari oynasi" loading="lazy"></div>
+  <dl>
+    <div><dt data-t="f1">Zonalar</dt><dd data-t="f1p">Trackpad rasmida zonani suring, kattalashtiring yoki o'chiring.</dd></div>
+    <div><dt data-t="f2">Alohida tugmalar</dt><dd data-t="f2p">Ovozga bitta tugma, yorug'likka boshqasi. Yoki hammasiga bitta.</dd></div>
+    <div><dt data-t="f3">Teginish yoki bosish</dt><dd data-t="f3p">Qaysi biri qulay bo'lsa. Sezgirligi ham sozlanadi.</dd></div>
+    <div><dt data-t="f4">Yordamchi oyna</dt><dd data-t="f4p">Qayerda nima borligini ekranda ko'rsatadi. O'rgangach, o'chirib qo'ying.</dd></div>
+    <div><dt data-t="f5">O'zi yangilanadi</dt><dd data-t="f5p">Kichik yangilanishlar o'zi o'rnatiladi. Kattasida sizdan so'raydi.</dd></div>
+    <div><dt data-t="f6">Maxfiy</dt><dd data-t="priv">Bosgan tugmalaringiz hech qayerga yozilmaydi. Internet faqat yangi versiyani tekshirish uchun, uni ham o'chirsa bo'ladi.</dd></div>
+  </dl>
 </section>
 
-<section class="band">
-  <h2 data-t="supT">Nima qayerda ishlaydi</h2>
-  <table>
-    <thead><tr><th></th><th>Mac</th><th>Windows</th></tr></thead>
-    <tbody>
-      <tr><th data-t="volume">Ovoz</th><td data-t="yes">Ha</td><td data-t="yes">Ha</td></tr>
-      <tr><th data-t="brightness">Ekran yorug'ligi</th><td data-t="builtin">Ichki ekran</td><td data-t="builtin">Ichki ekran</td></tr>
-      <tr><th data-t="keyboard">Klaviatura chirog'i</th><td data-t="macKeys">Chirog'i bor MacBooklar</td><td data-t="winKeys">Ayrim ASUS va Lenovo noutbuklari</td></tr>
-      <tr><th data-t="tabs">Tablar orasida yurish</th><td data-t="yes">Ha</td><td data-t="yes">Ha</td></tr>
-    </tbody>
-  </table>
-  <p class="note" data-t="supP">Windowsda klaviatura chirog'i uchun umumiy yo'l yo'q: har bir ishlab chiqaruvchi o'zicha qiladi. Flitfy sizning noutbukingizda ishlash-ishlamasligini sozlamalarda ko'rsatadi. Trackpadsiz kompyuterda dastur ochiladi, lekin trackpad ulanmaguncha kutib turadi.</p>
-</section>
-
-<section class="band sun" id="install">
-  <h2 data-t="insT">O'rnatish bir daqiqa</h2>
+<section class="band coral" id="install">
+  <div class="top"><h2 data-t="insT">O'rnatish bir daqiqa</h2><div class="get"></div></div>
   <div class="two">
     <div><h3>Mac</h3><ol>
       <li data-t="m1">Yuklab olingan faylni oching va Flitfy'ni Applications papkasiga torting.</li>
@@ -95,11 +114,10 @@
       <li data-t="w2">SmartScreen chiqsa: More info, keyin Run anyway.</li>
       <li data-t="w3">Flitfy ochiladi va soat yonidagi belgilar orasida turadi.</li></ol></div>
   </div>
-  <div class="get"></div>
-  <p class="note" data-t="priv">Flitfy internetga faqat yangi versiya bor-yo'qligini bilish uchun ulanadi, buni o'chirib qo'ysa bo'ladi. Bosgan tugmalaringizni hech qayerga yozmaydi. Sozlamalar faqat kompyuteringizda saqlanadi.</p>
+  <p class="small" data-t="supP">Windowsda klaviatura chirog'ini har bir ishlab chiqaruvchi o'zicha qiladi. Sizning noutbukingizda ishlash-ishlamasligini Flitfy sozlamalarda ko'rsatadi.</p>
 </section>
 </main>
-<footer class="band ink"><a class="brand" href="#top"><span class="logo"></span>Flitfy</a><span data-t="foot">Mac va Windows trackpadlari uchun</span></footer>
+<footer class="band wine"><a class="brand" href="#top"><span class="logo"></span>Flitfy</a><span data-t="foot">Mac va Windows trackpadlari uchun</span></footer>
 <script src="pad.js"></script>
 <script src="site.js"></script>
 </body>
