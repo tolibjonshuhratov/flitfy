@@ -4,6 +4,11 @@ use crate::runtime::feed;
 use flitfy_core::config::Action;
 use flitfy_core::engine::{Contact, Mouse};
 use std::collections::HashMap;
+use std::time::Duration;
+
+pub const OWN_HUD: bool = true;
+const STEP: f32 = 1.0 / 64.0;
+pub const NUDGE_EVERY: Duration = Duration::from_millis(160);
 
 pub fn start() {
     std::thread::spawn(|| {
@@ -47,7 +52,22 @@ impl Controls {
         self.0.insert(a, v);
         println!("{a:?} {v:.3}");
     }
-    pub fn track(&mut self, next: bool) {
-        println!("track next={next}");
+    /// FLITFY_NATIVE=n plays a system that shows its own indicator on route n of 2.
+    pub fn nudge(&mut self, a: Action, up: bool, route: usize) -> Option<f32> {
+        let native = std::env::var("FLITFY_NATIVE").ok()?;
+        if route >= 2 {
+            return None;
+        }
+        if native != route.to_string() {
+            return Some(STEP);
+        }
+        let v = self.0.get_mut(&a).unwrap();
+        *v = (*v + if up { STEP } else { -STEP }).clamp(0.0, 1.0);
+        println!("system shows {a:?} {v:.3}");
+        Some(STEP)
+    }
+    pub fn picture(&mut self, _: Action, _: f32) {}
+    pub fn tab(&mut self, next: bool) {
+        println!("tab next={next}");
     }
 }

@@ -14,7 +14,8 @@ const DEAD_ZONE: f32 = 0.015;
 const SIDE_LIMIT: f32 = 0.05;
 /// Slide across the whole trackpad = this share of the full range.
 const GAIN: f32 = 1.35;
-const TRACK_SWIPE: f32 = 0.16;
+/// Movement from one tab to the next.
+const TAB_STEP: f32 = 0.09;
 /// Pressing the shortcut while the pointer is moving must not grab the finger.
 const STILL: Duration = Duration::from_millis(150);
 const STALE: Duration = Duration::from_millis(1000);
@@ -46,7 +47,7 @@ pub enum Event {
     /// The first real movement of that finger.
     Slide(Action),
     Adjust(Action, f32),
-    Track { next: bool },
+    Tab { next: bool },
     End(Action),
     Touch(Vec<Contact>),
     Recording(Shortcut),
@@ -63,7 +64,7 @@ enum Finger {
     Ignored,
     /// Press mode: on a zone, not pressed yet.
     Hover { zone: usize, id: i32 },
-    Held { zone: usize, id: i32, from: (f32, f32), last: f32, moved: bool, fired: bool },
+    Held { zone: usize, id: i32, from: (f32, f32), last: f32, moved: bool },
 }
 
 pub struct Engine {
@@ -121,6 +122,11 @@ impl Engine {
 
     pub fn drain(&mut self) -> Vec<Event> {
         std::mem::take(&mut self.out)
+    }
+
+    /// True while a shortcut is held.
+    pub fn armed(&self) -> bool {
+        self.armed.is_some()
     }
 
     /// True while a slide is in progress: the pointer has to stay where it is.
@@ -333,21 +339,20 @@ impl Engine {
                 }
                 _ => self.finger = Finger::Ignored,
             },
-            Finger::Held { zone, id, from, last, moved, fired } => {
+            Finger::Held { zone, id, from, last, moved } => {
                 let c = self.contacts.iter().find(|c| c.id == id).copied();
                 let (Some(c), true) = (c, moved || self.contacts.len() == 1) else {
                     self.release(); // lifted, or this is a two-finger scroll
                     self.finger = Finger::Ignored;
                     return;
                 };
-                self.slide(c, zone, id, from, last, moved, fired);
+                self.slide(c, zone, id, from, last, moved);
             }
             _ => {}
         }
     }
 
-    #[allow(clippy::too_many_arguments)]
-    fn slide(&mut self, c: Contact, zone: usize, id: i32, from: (f32, f32), last: f32, moved: bool, fired: bool) {
+    fn slide(&mut self, c: Contact, zone: usize, id: i32, from: (f32, f32), last: f32, moved: bool) {
         let z = &self.cfg.zones[zone];
         let (action, sign) = (z.action, if z.invert { -1.0 } else { 1.0 });
         // Up and right are positive.
@@ -360,25 +365,28 @@ impl Engine {
                 self.release();
                 self.finger = Finger::Ignored;
             } else if along.abs() > DEAD_ZONE {
-                self.finger = Finger::Held { zone, id, from, last: along, moved: true, fired };
+                self.finger = Finger::Held { zone, id, from, last: along, moved: true };
                 self.out.push(Event::Slide(action));
             }
             return;
         }
-        let mut fired = fired;
-        if action == Action::Track {
-            if !fired && along.abs() > TRACK_SWIPE / self.cfg.sensitivity {
-                fired = true;
-                self.out.push(Event::Track { next: along * sign > 0.0 });
+        let mut along = along;
+        if action == Action::Tabs {
+            // `last` stays at the latest step, so going back undoes it after the same distance.
+            let step = TAB_STEP / self.cfg.sensitivity;
+            let n = ((along - last) / step) as i32;
+            for _ in 0..n.abs() {
+                self.out.push(Event::Tab { next: n as f32 * sign > 0.0 });
             }
+            along = last + n as f32 * step;
         } else if along != last {
             self.out.push(Event::Adjust(action, (along - last) * GAIN * self.cfg.sensitivity * sign));
         }
-        self.finger = Finger::Held { zone, id, from, last: along, moved, fired };
+        self.finger = Finger::Held { zone, id, from, last: along, moved };
     }
 
     fn hold(&mut self, zone: usize, c: Contact) {
-        self.finger = Finger::Held { zone, id: c.id, from: (c.x, c.y), last: 0.0, moved: false, fired: false };
+        self.finger = Finger::Held { zone, id: c.id, from: (c.x, c.y), last: 0.0, moved: false };
         self.out.push(Event::Begin(self.cfg.zones[zone].action));
     }
 
@@ -582,14 +590,15 @@ mod tests {
     }
 
     #[test]
-    fn one_track_per_swipe() {
+    fn tabs_follow_the_finger_both_ways() {
         let mut e = engine();
         e.mods(CMD);
-        for i in 0..=8 {
-            e.touch(at(0.3 + i as f32 * 0.05, 0.1));
+        for i in (0..=15).chain((0..15).rev()) {
+            e.touch(at(0.3 + i as f32 * 0.02, 0.1));
         }
         let ev = e.drain();
-        assert_eq!(ev.iter().filter(|e| **e == Event::Track { next: true }).count(), 1);
+        let count = |next| ev.iter().filter(|e| **e == Event::Tab { next }).count();
+        assert_eq!((count(true), count(false)), (3, 3));
     }
 
     #[test]

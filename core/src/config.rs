@@ -7,10 +7,12 @@ pub enum Action {
     Volume,
     Brightness,
     Keyboard,
-    Track,
+    /// Next and previous tab. Took the place of "track" in 0.2.
+    #[serde(alias = "track")]
+    Tabs,
 }
 
-pub const ACTIONS: [Action; 4] = [Action::Brightness, Action::Volume, Action::Keyboard, Action::Track];
+pub const ACTIONS: [Action; 4] = [Action::Brightness, Action::Volume, Action::Keyboard, Action::Tabs];
 
 /// Part of the trackpad. 0..1 on both sides, origin at the top left.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -114,6 +116,7 @@ pub struct Config {
     pub zones: Vec<Zone>,
     pub overlay: Overlay,
     pub autostart: bool,
+    pub auto_update: bool,
     pub lang: String,
 }
 
@@ -126,7 +129,7 @@ fn default_zone(action: Action) -> Zone {
         Action::Brightness => (Rect { x: 0.0, y: 0.0, w: 0.22, h: 0.76 }, Axis::Vertical),
         Action::Volume => (Rect { x: 0.78, y: 0.0, w: 0.22, h: 0.76 }, Axis::Vertical),
         Action::Keyboard => (Rect { x: 0.0, y: 0.78, w: 1.0, h: 0.22 }, Axis::Horizontal),
-        Action::Track => (Rect { x: 0.24, y: 0.0, w: 0.52, h: 0.22 }, Axis::Horizontal),
+        Action::Tabs => (Rect { x: 0.24, y: 0.0, w: 0.52, h: 0.22 }, Axis::Horizontal),
     };
     Zone { action, enabled: true, rect, axis, invert: false, shortcut: None }
 }
@@ -141,6 +144,7 @@ impl Default for Config {
             zones: ACTIONS.iter().map(|a| default_zone(*a)).collect(),
             overlay: Overlay::default(),
             autostart: true,
+            auto_update: true,
             lang: "uz".into(),
         }
     }
@@ -217,6 +221,17 @@ mod tests {
         assert_eq!(c.zones.len(), 4);
         let r = c.zones[0].rect;
         assert!(r.x + r.w <= 1.0001 && r.y == 0.0 && r.h >= 0.12);
+    }
+
+    #[test]
+    fn old_track_zone_becomes_tabs() {
+        let c: Config = serde_json::from_str(
+            r#"{"zones":[{"action":"track","enabled":false,"axis":"horizontal","rect":{"x":0.3,"y":0,"w":0.4,"h":0.2}}]}"#,
+        )
+        .unwrap();
+        let c = c.sanitized();
+        let z = c.zones.iter().find(|z| z.action == Action::Tabs).unwrap();
+        assert!(!z.enabled && z.rect.x == 0.3 && c.auto_update);
     }
 
     #[test]

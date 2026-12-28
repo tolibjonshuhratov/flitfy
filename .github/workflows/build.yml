@@ -1,4 +1,5 @@
 # Builds both installers and, from the main branch, publishes the website with them.
+# With the FLITFY_KEYS secret, installed copies also receive the new version by themselves.
 name: Build
 on:
   push:
@@ -9,27 +10,74 @@ on:
 permissions:
   contents: read
 
+env:
+  # Each build is a small update of the version in app/tauri.conf.json (0.2.0 → 0.2.7).
+  # Raise the first or second number there for a large one, which asks the person first.
+  BUILD: ${{ github.run_number }}
+  HAS_KEYS: ${{ secrets.FLITFY_KEYS != '' }}
+  TAURI: npx --yes @tauri-apps/cli@2
+
 jobs:
   app:
     strategy:
       matrix:
-        include:
-          - { os: macos-latest, args: "--target universal-apple-darwin --bundles dmg", out: "target/universal-apple-darwin/release/bundle/dmg/*.dmg", name: Flitfy-mac.dmg }
-          - { os: windows-latest, args: "--bundles nsis", out: "target/release/bundle/nsis/*.exe", name: Flitfy-windows.exe }
+        os: [macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     defaults:
       run:
         shell: bash
     steps:
       - uses: actions/checkout@v4
-      - if: runner.os == 'macOS'
-        run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
       - run: cargo test -p flitfy-core
-      - run: npx --yes @tauri-apps/cli@2 build ${{ matrix.args }}
-        working-directory: app
-      - run: mkdir out && cp ${{ matrix.out }} out/${{ matrix.name }}
+      - name: Version and keys
+        env:
+          FLITFY_KEYS: ${{ secrets.FLITFY_KEYS }}
+        run: |
+          python -c "import json,os; v=json.load(open('app/tauri.conf.json'))['version'].rsplit('.',1)[0]+'.'+os.environ['BUILD']; json.dump({'version':v},open('app/version.json','w')); print(v)"
+          if [ "$HAS_KEYS" = true ]; then python tools/release.py keys ../keys; fi
+          mkdir out
+
+      - name: Mac app
+        if: runner.os == 'macOS'
+        run: |
+          rustup target add aarch64-apple-darwin x86_64-apple-darwin
+          (cd app && $TAURI build --target universal-apple-darwin --bundles app --config version.json)
+          APP=target/universal-apple-darwin/release/bundle/macos/Flitfy.app
+          if [ "$HAS_KEYS" = true ]; then
+            # The same certificate every time, so macOS keeps the Accessibility permission after an update.
+            curl -sSfL -o rcodesign.tar.gz "https://github.com/indygreg/apple-platform-rs/releases/download/apple-codesign%2F0.29.0/apple-codesign-0.29.0-macos-universal.tar.gz"
+            echo "d98372d5524226ccf9dc0eda03d4e4f5826182dabb2fc3f2bd303ed9113a748d  rcodesign.tar.gz" | shasum -a 256 -c
+            mkdir rcodesign && tar xzf rcodesign.tar.gz -C rcodesign --strip-components 1
+            rcodesign/rcodesign sign --p12-file ../keys/flitfy.p12 --p12-password-file ../keys/password --timestamp-url none "$APP"
+          fi
+          # For the log only: our own certificate is reported as "not trusted".
+          codesign --verify --strict --verbose=2 "$APP" || true
+          codesign -d -r- "$APP" || true
+          COPYFILE_DISABLE=1 tar czf out/Flitfy.app.tar.gz -C "$(dirname "$APP")" Flitfy.app
+          # Tauri leaves the window of the disk image undecorated on build servers, dmgbuild does not.
+          pip install dmgbuild==2.0.0
+          dmgbuild -s app/dmg/settings.py -D app="$APP" Flitfy out/Flitfy-mac.dmg
+
+      - name: Windows installer
+        if: runner.os == 'Windows'
+        run: |
+          (cd app && $TAURI build --bundles nsis --config version.json)
+          cp target/release/bundle/nsis/*.exe out/Flitfy-windows.exe
+
+      - name: Sign the updates
+        if: env.HAS_KEYS == 'true'
+        run: |
+          for f in out/Flitfy.app.tar.gz out/Flitfy-windows.exe; do
+            if [ -f "$f" ]; then
+              $TAURI signer sign -f ../keys/updater.key -p "$(cat ../keys/password)" "$f" > /dev/null
+              test -f "$f.sig"
+            fi
+          done
+          rm -rf ../keys
       - uses: actions/upload-artifact@v4
-        with: { name: "${{ matrix.name }}", path: out }
+        with: { name: "Flitfy-${{ runner.os }}", path: out }
 
   site:
     needs: app
@@ -40,9 +88,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
-        with: { path: site/downloads, merge-multiple: true }
-      - run: echo '["Flitfy-mac.dmg","Flitfy-windows.exe"]' > site/downloads/files.json
+        with: { pattern: "Flitfy-*", path: site/downloads, merge-multiple: true }
+      - run: |
+          V=$(python3 -c "import json;print(json.load(open('app/tauri.conf.json'))['version'].rsplit('.',1)[0])")
+          python3 tools/release.py latest site/downloads "$V.$BUILD"
+      # A name of its own for each attempt, so that "Re-run failed jobs" works.
       - uses: actions/upload-pages-artifact@v3
-        with: { path: site }
+        with: { path: site, name: "pages-${{ github.run_attempt }}" }
       - id: deploy
         uses: actions/deploy-pages@v4
+        with: { artifact_name: "pages-${{ github.run_attempt }}" }

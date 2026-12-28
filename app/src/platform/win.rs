@@ -10,6 +10,7 @@ use std::collections::HashMap;
 use std::ffi::c_void;
 use std::mem::size_of;
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering::Relaxed};
+use std::time::Duration;
 use windows::core::{w, PCWSTR};
 use windows::Win32::Devices::HumanInterfaceDevice::*;
 use windows::Win32::Foundation::*;
@@ -22,6 +23,9 @@ use windows::Win32::System::IO::DeviceIoControl;
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
 use windows::Win32::UI::Input::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
+
+pub const OWN_HUD: bool = true;
+pub const NUDGE_EVERY: Duration = Duration::from_millis(500);
 
 const DIGITIZER: u16 = 0x0D;
 const TOUCHPAD: u16 = 0x05;
@@ -300,16 +304,29 @@ pub fn ask_permission() {}
 /// The mouse hook already hides the movement.
 pub fn freeze(_: bool) {}
 
-fn press(vk: u16, extra: usize) {
-    let key = |flags| INPUT {
-        r#type: INPUT_KEYBOARD,
-        Anonymous: INPUT_0 {
-            ki: KEYBDINPUT { wVk: VIRTUAL_KEY(vk), dwFlags: flags, dwExtraInfo: extra, ..Default::default() },
-        },
-    };
+/// (key, down) in order, as one uninterrupted sequence.
+fn send(keys: &[(u16, bool)], extra: usize) {
+    let list: Vec<INPUT> = keys
+        .iter()
+        .map(|(vk, down)| INPUT {
+            r#type: INPUT_KEYBOARD,
+            Anonymous: INPUT_0 {
+                ki: KEYBDINPUT {
+                    wVk: VIRTUAL_KEY(*vk),
+                    dwFlags: if *down { Default::default() } else { KEYEVENTF_KEYUP },
+                    dwExtraInfo: extra,
+                    ..Default::default()
+                },
+            },
+        })
+        .collect();
     unsafe {
-        SendInput(&[key(Default::default()), key(KEYEVENTF_KEYUP)], size_of::<INPUT>() as i32);
+        SendInput(&list, size_of::<INPUT>() as i32);
     }
+}
+
+fn press(vk: u16, extra: usize) {
+    send(&[(vk, true), (vk, false)], extra);
 }
 
 /// Win alone opens Start and Alt alone opens the menu bar. An unassigned key in between prevents both.
@@ -361,7 +378,7 @@ enum KeyboardLight {
     /// 0..3, through the ASUS System Control Interface. It cannot be read, so the last value is kept.
     Asus(HANDLE, u32),
     /// 0..2, through the Lenovo energy driver.
-    Lenovo(HANDLE),
+    Lenovo(HANDLE, u32),
 }
 
 unsafe fn ioctl(h: HANDLE, code: u32, input: &[u32], out: &mut [u32]) -> bool {
@@ -409,7 +426,7 @@ impl KeyboardLight {
         if let Ok(h) = open(w!(r"\\.\EnergyDrv")) {
             let mut out = [0u32];
             if ioctl(h, LENOVO_LIGHT, &[0x1], &mut out) && out[0] >> 1 == 2 {
-                return Self::Lenovo(h);
+                return Self::Lenovo(h, u32::MAX);
             }
             let _ = CloseHandle(h);
         }
@@ -420,7 +437,7 @@ impl KeyboardLight {
         match self {
             Self::None => None,
             Self::Asus(_, v) => Some(*v as f32 / 3.0),
-            Self::Lenovo(h) => {
+            Self::Lenovo(h, _) => {
                 let mut out = [0u32];
                 if !ioctl(*h, LENOVO_LIGHT, &[0x22], &mut out) {
                     return None;
@@ -445,9 +462,12 @@ impl KeyboardLight {
                     ioctl(*h, ASUS_CALL, &[ASUS_SET, 8, ASUS_LIGHT, 0x80 | n], &mut [0u32; 4]);
                 }
             }
-            Self::Lenovo(h) => {
+            Self::Lenovo(h, last) => {
                 let n = (v * 2.0).round() as u32;
-                ioctl(*h, LENOVO_LIGHT, &[n << 16 | 0x23], &mut [0u32]);
+                if n != *last {
+                    *last = n;
+                    ioctl(*h, LENOVO_LIGHT, &[n << 16 | 0x23], &mut [0u32]);
+                }
             }
         }
     }
@@ -457,6 +477,7 @@ pub struct Controls {
     wmi: Option<wmi::WMIConnection>,
     /// Where to send screen brightness; empty when the built-in screen has none.
     screens: Vec<String>,
+    screen: u8,
     light: KeyboardLight,
 }
 
@@ -469,7 +490,7 @@ impl Controls {
     pub fn new() -> Self {
         unsafe {
             let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
-            Self { wmi: wmi::WMIConnection::with_namespace_path("ROOT\\WMI").ok(), screens: vec![], light: KeyboardLight::find() }
+            Self { wmi: wmi::WMIConnection::with_namespace_path("ROOT\\WMI").ok(), screens: vec![], screen: 255, light: KeyboardLight::find() }
         }
     }
 
@@ -485,13 +506,14 @@ impl Controls {
                 }
                 Action::Brightness => {
                     let w = self.wmi.as_ref()?;
+                    self.screen = 255;
                     // Read again each time: screens come and go with docks and lids.
                     self.screens = w.query::<ScreenMethods>().ok()?.into_iter().filter(|m| m.active).map(|m| m.path).collect();
                     let now = w.query::<ScreenLevel>().ok()?;
                     now.iter().find(|l| l.active).map(|l| l.current_brightness as f32 / 100.0)
                 }
                 Action::Keyboard => self.light.get(),
-                Action::Track => None,
+                Action::Tabs => None,
             }
         }
     }
@@ -507,18 +529,57 @@ impl Controls {
                 }
                 Action::Brightness => {
                     let Some(w) = &self.wmi else { return };
+                    let to = (v * 100.0).round() as u8;
+                    if to == self.screen {
+                        return;
+                    }
+                    self.screen = to;
                     for path in &self.screens {
-                        let to = SetScreen { timeout: 0, brightness: (v * 100.0).round() as u8 };
+                        let to = SetScreen { timeout: 0, brightness: to };
                         let _ = w.exec_instance_method::<ScreenMethods, ()>("WmiSetBrightness", path, to);
                     }
                 }
                 Action::Keyboard => self.light.set(v),
-                Action::Track => {}
+                Action::Tabs => {}
             }
         }
     }
 
-    pub fn track(&mut self, next: bool) {
-        press(if next { VK_MEDIA_NEXT_TRACK.0 } else { VK_MEDIA_PREV_TRACK.0 }, OURS);
+    /// The volume keys show the volume indicator. Windows offers nothing alike for the other two.
+    pub fn nudge(&mut self, a: Action, up: bool, route: usize) -> Option<f32> {
+        if a != Action::Volume || route > 0 {
+            return None;
+        }
+        press(if up { VK_VOLUME_UP.0 } else { VK_VOLUME_DOWN.0 }, OURS);
+        Some(0.02)
+    }
+
+    pub fn picture(&mut self, _: Action, _: f32) {}
+
+    /// Ctrl+Tab, with Shift to go back. Whatever else is held is let go for a moment.
+    pub fn tab(&mut self, next: bool) {
+        let held = DOWN.load(Relaxed);
+        let (mut keys, mut back) = (vec![], vec![]);
+        let mut ctrl = false;
+        for (_, (vk, m)) in MOD_KEYS.iter().enumerate().filter(|k| held & (1 << k.0) != 0) {
+            if *m == keys::CTRL {
+                ctrl = true;
+            } else {
+                keys.push((*vk, false));
+                back.push((*vk, true));
+            }
+        }
+        let mut around = vec![];
+        if !ctrl {
+            around.push(0xA2);
+        }
+        if !next {
+            around.push(0xA0);
+        }
+        keys.extend(around.iter().map(|k| (*k, true)));
+        keys.extend([(0x09, true), (0x09, false)]);
+        keys.extend(around.iter().rev().map(|k| (*k, false)));
+        keys.extend(back);
+        send(&keys, OURS);
     }
 }

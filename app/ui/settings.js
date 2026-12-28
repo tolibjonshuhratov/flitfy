@@ -2,9 +2,11 @@
   const { invoke } = window.__TAURI__.core;
   const { listen } = window.__TAURI__.event;
   const $ = (id) => document.getElementById(id);
-  const ORDER = ['brightness', 'volume', 'keyboard', 'track'];
+  const ORDER = ['brightness', 'volume', 'keyboard', 'tabs'];
   const MIN = 0.12, SNAP = 0.02;
-  let config, status, os, t, pad;
+  const SITE = 'tolibjonshuhratov.github.io/flitfy';
+  let config, status, os, version, t, pad;
+  let update = null, updating = null; // the waiting version; 'busy' or 'failed'
   let tab = 'zones', picked = 'volume';
   let recording = null; // 'main' or a function's name
   let held = null, badKeys = false, askReset = false, saveTimer, dragging = false;
@@ -51,7 +53,8 @@
       const head = `<div class="row"><button class="fn ${a}" id="fn-${a}" data-pick="${a}" aria-pressed="${a === picked}"><i>${icon(a)}</i>${t[a]}</button><input type="checkbox" id="on-${a}" aria-label="${t[a]}" ${it.enabled ? 'checked' : ''}></div>`;
       if (a !== picked || !it.enabled) return head;
       const no = status.supported && status.supported[a] === false ? `<p class="note">${t.unsupported[a]}</p>` : '';
-      return `<div class="edit">${head}${no}
+      const help = a === 'tabs' ? `<p class="note">${t.tabsHelp}</p>` : '';
+      return `<div class="edit">${head}${no}${help}
         <div class="block"><b>${t.direction}</b>${seg('axis', z.axis, [['vertical', t.vertical], ['horizontal', t.horizontal]])}</div>
         ${check('invert', t.invert, z.invert)}
         ${check('own', t.own, !!z.shortcut)}
@@ -70,8 +73,9 @@
       ${o.show ? `<div class="row" style="border:0;padding-bottom:12px"><span>${t.place}</span><div class="place">${places.map((p) => `<button id="place-${p}" data-set="position" data-v="${p}" aria-label="${t.place} ${p}" aria-pressed="${p === o.position}"></button>`).join('')}</div></div>
       <div class="row" style="border:0"><label for="size">${t.size}</label><input type="range" id="size" style="width:132px" min="160" max="340" step="10" value="${o.size}"></div>` : ''}
       ${check('autostart', t.autostart, config.autostart).replace('class="row"', 'class="row block"')}
+      ${check('updates', `${t.updates}<br><span class="note">${t.updatesHelp}</span>`, config.auto_update).replace('class="row"', 'class="row block"')}
       <div class="row"><label for="lang">${t.lang}</label><select id="lang"><option value="uz" ${config.lang === 'uz' ? 'selected' : ''}>O'zbekcha</option><option value="en" ${config.lang === 'en' ? 'selected' : ''}>English</option></select></div>
-      <div class="row"><button id="reset">${askReset ? t.sure : t.reset}</button></div>`;
+      <div class="row"><button id="reset">${askReset ? t.sure : t.reset}</button><span class="note">${version}</span></div>`;
   }
 
   function notice(text, button) {
@@ -79,10 +83,14 @@
     $('notice').firstElementChild.textContent = text || '';
     $('allow').hidden = !button;
     $('allow').textContent = button || '';
+    $('allow').disabled = false;
   }
   function showStatus() {
-    if (!status.permission) notice(t.noPermission, t.allow);
+    if (updating === 'busy') { notice(t.update + update, t.updating); $('allow').disabled = true; }
+    else if (updating) notice(t.updateFailed + SITE);
+    else if (!status.permission) notice(t.noPermission, t.allow);
     else if (!status.trackpad) notice(t.noTrackpad);
+    else if (update) notice(t.update + update, t.updateNow);
     else notice();
   }
 
@@ -141,6 +149,7 @@
       if (id === 'invert') zoneOf(picked).invert = checked;
       if (id === 'own') zoneOf(picked).shortcut = checked ? structuredClone(config.shortcut) : null;
       if (id === 'overlay') config.overlay.show = checked;
+      if (id === 'updates') config.auto_update = checked;
       if (id === 'autostart') config.autostart = checked;
       if (id === 'lang') config.lang = value;
     });
@@ -154,7 +163,12 @@
   });
   $('enabled').addEventListener('change', (e) => change(() => { config.enabled = e.target.checked; }));
   for (const n of ['zones', 'general']) $(`tab-${n}`).addEventListener('click', () => { tab = n; askReset = false; if (recording) record(); render(); });
-  $('allow').addEventListener('click', () => invoke('ask_permission'));
+  $('allow').addEventListener('click', () => {
+    if (!status.permission) return invoke('ask_permission');
+    updating = 'busy';
+    showStatus();
+    invoke('install_update').catch(() => { updating = 'failed'; showStatus(); });
+  });
   document.addEventListener('contextmenu', (e) => e.preventDefault());
 
   // Move and resize zones. Edges snap to the trackpad's edges and to other zones.
@@ -218,10 +232,11 @@
     refused: () => { badKeys = recording; recording = null; held = null; render(); },
   };
   invoke('boot').then((b) => {
-    ({ config, status, os } = b);
+    ({ config, status, os, version, update } = b);
     if (zoneOf(picked) && !zoneOf(picked).enabled) picked = ORDER.find((a) => zoneOf(a).enabled) || picked;
     $('logo').innerHTML = LOGO;
     render();
+    listen('update', (e) => { update = e.payload; showStatus(); });
     // The menu bar can change settings too.
     listen('config', (e) => { if (!dragging && !saveTimer && JSON.stringify(e.payload) !== JSON.stringify(config)) { config = e.payload; render(); } });
     listen('flitfy', (e) => on[e.payload.type]?.(e.payload));

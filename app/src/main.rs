@@ -2,6 +2,7 @@
 
 mod platform;
 mod runtime;
+mod updater;
 
 use flitfy_core::config::Config;
 use runtime::{feed, Status};
@@ -61,12 +62,19 @@ struct Boot {
     config: Config,
     status: Status,
     os: &'static str,
-    version: &'static str,
+    version: String,
+    update: Option<String>,
 }
 
 #[tauri::command]
-fn boot() -> Boot {
-    Boot { config: runtime::config(), status: runtime::status(), os: std::env::consts::OS, version: env!("CARGO_PKG_VERSION") }
+fn boot(app: AppHandle) -> Boot {
+    Boot {
+        config: runtime::config(),
+        status: runtime::status(),
+        os: std::env::consts::OS,
+        version: app.package_info().version.to_string(),
+        update: updater::waiting(),
+    }
 }
 
 #[tauri::command]
@@ -129,6 +137,10 @@ fn build_menu(app: &AppHandle, c: &Config) -> tauri::Result<()> {
             &MenuItem::with_id(app, "quit", t("Chiqish", "Quit"), true, None::<&str>)?,
         ],
     )?;
+    if let Some(v) = updater::waiting() {
+        let label = format!("{} {v}", t("Yangi versiya:", "New version:"));
+        menu.prepend(&MenuItem::with_id(app, "settings-update", label, true, None::<&str>)?)?;
+    }
     if let Some(tray) = app.tray_by_id("main") {
         return tray.set_menu(Some(menu));
     }
@@ -146,7 +158,7 @@ fn build_menu(app: &AppHandle, c: &Config) -> tauri::Result<()> {
             match e.id().as_ref() {
                 "enabled" => c.enabled = !c.enabled,
                 "overlay" => c.overlay.show = !c.overlay.show,
-                "settings" => return open_settings(app),
+                "settings" | "settings-update" => return open_settings(app),
                 "quit" => return app.exit(0),
                 _ => return,
             }
@@ -161,7 +173,8 @@ fn main() {
         // Opening the app again while it runs shows the settings.
         .plugin(tauri_plugin_single_instance::init(|app, _, _| open_settings(app)))
         .plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, Some(vec!["--hidden"])))
-        .invoke_handler(tauri::generate_handler![boot, status, set_config, reset_config, record, ask_permission])
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .invoke_handler(tauri::generate_handler![boot, status, set_config, reset_config, record, ask_permission, updater::install_update])
         .setup(|app| {
             #[cfg(target_os = "macos")]
             app.set_activation_policy(tauri::ActivationPolicy::Accessory);
@@ -180,7 +193,9 @@ fn main() {
             build_menu(app, &cfg)?;
             sync_autostart(app, cfg.autostart);
             runtime::start(app.clone(), cfg);
-            if first || !std::env::args().any(|a| a == "--hidden") {
+            updater::start(app.clone());
+            let open = updater::take_note(app).unwrap_or_else(|| !std::env::args().any(|a| a == "--hidden"));
+            if first || open {
                 open_settings(app);
             }
             Ok(())

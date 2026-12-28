@@ -7,3 +7,13 @@ main { position: absolute; inset: 6px; padding: 10px; border-radius: 24px; backg
 p { margin: 0; height: 22px; display: flex; align-items: center; justify-content: space-between; padding: 0 5px; font-variant-numeric: tabular-nums }
 #v { font-size: 17px }
 @media (prefers-color-scheme: dark) { main { background: #262223f2; color: #fff; border-color: #ffffff24 } #pad { background: #3a3536 } }
+
+/* Flitfy's own indicator, where the system shows none */
+#hud { display: none }
+.hud main { display: none }
+.hud #hud { position: absolute; inset: 8px 8px auto; height: 58px; border-radius: 29px; background: #fffffff2; border: 1px solid #231f2022; color: #231f20; display: flex; align-items: center; gap: 12px; padding: 0 18px; font: 600 15px/1 system-ui, 'Segoe UI', sans-serif; font-variant-numeric: tabular-nums }
+#hi { display: flex }
+#hud div { flex: 1; height: 8px; border-radius: 4px; background: #231f2026; overflow: hidden }
+#hb { display: block; height: 100%; border-radius: 4px; background: var(--c) }
+#hv { width: 42px; text-align: right }
+@media (prefers-color-scheme: dark) { .hud #hud { background: #262223f2; color: #fff; border-color: #ffffff24 } #hud div { background: #ffffff33 } }

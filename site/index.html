@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Flitfy</title>
-<meta name="claude:search" content="Website of Flitfy, a small Mac and Windows app that turns parts of the trackpad into sliders for volume, screen brightness, keyboard light and songs. A drawn laptop on a coral ground can be tried with the pointer. Below: how it works, settings, what each system supports, installation and downloads. In Uzbek and English.">
+<meta name="claude:search" content="Website of Flitfy, a small Mac and Windows app that turns parts of the trackpad into sliders for volume, screen brightness, keyboard light and browser tabs. A drawn laptop on a coral ground can be tried with the pointer. Below: how it works, settings, what each system supports, installation and downloads. In Uzbek and English.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="description" content="Mac va Windows noutbuklari uchun: ovoz, ekran yorug'ligi va klaviatura chirog'ini trackpad bilan boshqaring.">
 <meta name="theme-color" content="#ff6242">
@@ -23,14 +23,20 @@
   <div class="split">
     <div>
       <h1 data-t="title">Ovoz va yorug'lik barmog'ingiz ostida</h1>
-      <p class="lead" data-t="lead">Tugmani ushlab turing va trackpad chetida barmog'ingizni suring. Ovoz, ekran yorug'ligi va klaviatura chirog'i shu zahoti o'zgaradi.</p>
+      <p class="lead" data-t="lead">Tugmani ushlab turing va trackpad chetida barmog'ingizni suring. Ovoz, ekran yorug'ligi va klaviatura chirog'i shu zahoti o'zgaradi, foizi esa ekranda ko'rinadi.</p>
       <div class="get"></div>
       <p class="small" data-t="req">macOS 11 va undan yangi. Windows 10 va 11. Trackpadli noutbuklar uchun.</p>
     </div>
     <figure>
       <div id="laptop">
-        <div id="screen"><div id="scene"><span class="logo"></span></div><div id="hud"><span id="hud-t"></span><b id="hud-v"></b></div></div>
-        <div id="deck"><div id="keys"></div><div id="pad"></div></div>
+        <div id="lid"><div id="screen">
+          <div id="bar"><b>Flitfy</b><span>File</span><span>Edit</span><span>View</span><i></i><span class="logo"></span><span id="clock"></span></div>
+          <div id="win"><div id="tabs"></div><div id="page"></div></div>
+          <div id="hud"><span id="hud-t"></span><b id="hud-v"></b><div><i></i></div></div>
+          <div id="dim"></div>
+        </div><div id="notch"></div></div>
+        <div id="hinge"></div>
+        <div id="deck"><div class="grille"></div><div id="keys"></div><div class="grille"></div><div id="pad"></div></div>
       </div>
       <figcaption data-t="try">Sinab ko'ring: trackpadning rangli joylarini bosib suring.</figcaption>
     </figure>
@@ -55,7 +61,8 @@
         <dt data-t="f1">Zonalar</dt><dd data-t="f1p">Trackpad rasmida zonani suring, kattalashtiring yoki o'chiring.</dd>
         <dt data-t="f2">Alohida tugmalar</dt><dd data-t="f2p">Ovozga bitta tugma, yorug'likka boshqasi. Yoki hammasiga bitta.</dd>
         <dt data-t="f3">Yengil teginish yoki bosish</dt><dd data-t="f3p">Qaysi biri qulay bo'lsa. Sezgirligi ham sozlanadi.</dd>
-        <dt data-t="f4">Yordamchi oyna</dt><dd data-t="f4p">Tugma bosilganda ekran burchagida qayerda nima borligini ko'rsatadi. O'rganib olgach o'chirib qo'ying.</dd>
+        <dt data-t="f4">Yordamchi oyna</dt><dd data-t="f4p">Tugma bosilganda ekran burchagida qayerda nima borligini ko'rsatadi. O'rganib olgach o'chirib qo'ying: foizni kompyuterning o'z ko'rsatkichi aytib turadi.</dd>
+        <dt data-t="f5">O'zi yangilanadi</dt><dd data-t="f5p">Kichik yangilanishlar siz sezmasdan o'rnatiladi. Kattasi chiqsa, Flitfy sizdan so'raydi.</dd>
       </dl>
     </div>
     <img src="settings.png" width="1960" height="1320" alt="Flitfy sozlamalari oynasi" loading="lazy">
@@ -70,7 +77,7 @@
       <tr><th data-t="volume">Ovoz</th><td data-t="yes">Ha</td><td data-t="yes">Ha</td></tr>
       <tr><th data-t="brightness">Ekran yorug'ligi</th><td data-t="builtin">Ichki ekran</td><td data-t="builtin">Ichki ekran</td></tr>
       <tr><th data-t="keyboard">Klaviatura chirog'i</th><td data-t="macKeys">Chirog'i bor MacBooklar</td><td data-t="winKeys">Ayrim ASUS va Lenovo noutbuklari</td></tr>
-      <tr><th data-t="track">Qo'shiq almashtirish</th><td data-t="yes">Ha</td><td data-t="yes">Ha</td></tr>
+      <tr><th data-t="tabs">Tablar orasida yurish</th><td data-t="yes">Ha</td><td data-t="yes">Ha</td></tr>
     </tbody>
   </table>
   <p class="note" data-t="supP">Windowsda klaviatura chirog'i uchun umumiy yo'l yo'q: har bir ishlab chiqaruvchi o'zicha qiladi. Flitfy sizning noutbukingizda ishlash-ishlamasligini sozlamalarda ko'rsatadi. Trackpadsiz kompyuterda dastur ochiladi, lekin trackpad ulanmaguncha kutib turadi.</p>
@@ -89,7 +96,7 @@
       <li data-t="w3">Flitfy ochiladi va soat yonidagi belgilar orasida turadi.</li></ol></div>
   </div>
   <div class="get"></div>
-  <p class="note" data-t="priv">Flitfy internetga ulanmaydi va bosgan tugmalaringizni hech qayerga yozmaydi. Sozlamalar faqat kompyuteringizda saqlanadi.</p>
+  <p class="note" data-t="priv">Flitfy internetga faqat yangi versiya bor-yo'qligini bilish uchun ulanadi, buni o'chirib qo'ysa bo'ladi. Bosgan tugmalaringizni hech qayerga yozmaydi. Sozlamalar faqat kompyuteringizda saqlanadi.</p>
 </section>
 </main>
 <footer class="band ink"><a class="brand" href="#top"><span class="logo"></span>Flitfy</a><span data-t="foot">Mac va Windows trackpadlari uchun</span></footer>

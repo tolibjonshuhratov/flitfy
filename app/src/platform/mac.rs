@@ -6,16 +6,25 @@ use flitfy_core::config::Action;
 use flitfy_core::engine::{Contact, Mouse};
 use flitfy_core::keys;
 use objc2::encode::{Encoding, RefEncode};
-use objc2::runtime::{AnyClass, AnyObject, Bool};
+use objc2::runtime::{AnyClass, AnyObject, AnyProtocol, Bool};
 use objc2::{class, msg_send, rc::autoreleasepool, sel};
-use objc2_foundation::NSPoint;
+use objc2_foundation::{NSPoint, NSString};
 use std::ffi::{c_char, c_int, c_void, CStr};
+use std::panic::AssertUnwindSafe;
 use std::ptr::{null, null_mut};
 use std::sync::atomic::{AtomicBool, AtomicPtr, AtomicU64, Ordering::Relaxed};
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant, SystemTime};
 
 type Ref = *const c_void;
+
+/// On a Mac only the Mac's own indicator is shown.
+pub const OWN_HUD: bool = false;
+pub const NUDGE_EVERY: Duration = Duration::from_millis(160);
+
+/// Marks the key presses that Flitfy sends itself.
+const OURS: i64 = 0x0F11_7F1E;
+const SOURCE_DATA: u32 = 42;
 
 #[link(name = "CoreFoundation", kind = "framework")]
 extern "C" {
@@ -47,6 +56,9 @@ extern "C" {
     fn CGEventCreate(source: Ref) -> Ref;
     fn CGEventGetLocation(e: Ref) -> NSPoint;
     fn CGEventPost(tap: u32, e: Ref);
+    fn CGEventCreateKeyboardEvent(source: Ref, code: u16, down: bool) -> Ref;
+    fn CGEventSetFlags(e: Ref, flags: u64);
+    fn CGEventSetIntegerValueField(e: Ref, field: u32, v: i64);
     fn CGWarpMouseCursorPosition(p: NSPoint) -> i32;
     fn CGAssociateMouseAndMouseCursorPosition(on: u32) -> i32;
     fn CGGetOnlineDisplayList(max: u32, ids: *mut u32, n: *mut u32) -> i32;
@@ -227,6 +239,9 @@ fn mods_of(flags: u64) -> u8 {
 }
 
 extern "C" fn on_event(_: Ref, kind: u32, event: Ref, _: *mut c_void) -> Ref {
+    if matches!(kind, 10 | 11 | 12) && unsafe { CGEventGetIntegerValueField(event, SOURCE_DATA) } == OURS {
+        return event;
+    }
     let hide = unsafe {
         match kind {
             // macOS switches a tap off when it was slow once; switch it back on.
@@ -404,6 +419,8 @@ pub struct Controls {
     display: Option<(GetBrightness, SetBrightness)>,
     /// A CoreBrightness `KeyboardBrightnessClient`, owned for the life of the app.
     keyboard: *mut AnyObject,
+    /// See `indicator_service`; made when first needed.
+    osd: *mut AnyObject,
 }
 
 impl Controls {
@@ -418,7 +435,7 @@ impl Controls {
                 Some(c) => msg_send![c, new],
                 None => null_mut(),
             };
-            Self { display, keyboard }
+            Self { display, keyboard, osd: null_mut() }
         }
     }
 
@@ -466,7 +483,7 @@ impl Controls {
                     let id = self.keyboard_id()?;
                     Some(msg_send![self.keyboard, brightnessForKeyboard: id])
                 }
-                Action::Track => None,
+                Action::Tabs => None,
             }
         })
     }
@@ -492,33 +509,133 @@ impl Controls {
                         let _: Bool = msg_send![self.keyboard, setBrightness: v, forKeyboard: id];
                     }
                 }
-                Action::Track => {}
+                Action::Tabs => {}
             }
         })
     }
 
-    /// Presses the next or previous media key.
-    pub fn track(&mut self, next: bool) {
-        let key: isize = if next { 17 } else { 18 };
-        autoreleasepool(|_| unsafe {
-            for state in [0xAisize, 0xB] {
-                let e: *mut AnyObject = msg_send![
-                    class!(NSEvent),
-                    otherEventWithType: 14usize,
-                    location: NSPoint { x: 0.0, y: 0.0 },
-                    modifierFlags: (state << 8) as usize,
-                    timestamp: 0f64,
-                    windowNumber: 0isize,
-                    context: null::<AnyObject>(),
-                    subtype: 8i16,
-                    data1: key << 16 | state << 8,
-                    data2: -1isize
-                ];
-                if !e.is_null() {
-                    let cg: *mut CgEvent = msg_send![e, CGEvent];
-                    CGEventPost(0, cg as Ref);
-                }
+    /// Shift and Option make the system move by a quarter of a step.
+    pub fn nudge(&mut self, a: Action, up: bool, route: usize) -> Option<f32> {
+        const FINE: u64 = 0x20000 | 0x80000;
+        const QUARTER: f32 = 1.0 / 64.0;
+        const WHOLE: f32 = 1.0 / 16.0;
+        let pick = |a, b| if up { a } else { b };
+        unsafe {
+            match (a, route) {
+                (Action::Volume, 0) => media_key(pick(0, 1), FINE),
+                (Action::Volume, 1) => media_key(pick(0, 1), 0),
+                // The key codes of the brightness keys; some systems want the media key instead.
+                (Action::Brightness, 0) => key(pick(144, 145) as u16, FINE),
+                (Action::Brightness, 1) => key(pick(144, 145) as u16, 0),
+                (Action::Brightness, 2) => media_key(pick(2, 3), FINE),
+                (Action::Keyboard, 0) => media_key(pick(21, 22), FINE),
+                (Action::Keyboard, 1) => media_key(pick(21, 22), 0),
+                _ => return None,
             }
-        })
+        }
+        Some(if matches!(a, Action::Brightness) && route == 2 || route == 0 { QUARTER } else { WHOLE })
     }
+
+    /// The large picture of the system's indicator service, for when no key press works.
+    pub fn picture(&mut self, a: Action, level: f32) {
+        let image: i64 = match a {
+            Action::Brightness => 1,
+            Action::Volume if level < 0.005 => 4,
+            Action::Volume => 3,
+            Action::Keyboard => 11,
+            Action::Tabs => return,
+        };
+        let Some(screen) = Self::screen() else { return };
+        if self.osd.is_null() {
+            self.osd = unsafe { indicator_service() };
+        }
+        let osd = AssertUnwindSafe(self.osd);
+        if osd.is_null() {
+            return;
+        }
+        let _ = autoreleasepool(|_| {
+            objc2::exception::catch(|| unsafe {
+                let osd = *osd;
+                let _: () = msg_send![
+                    osd,
+                    showImage: image,
+                    onDisplayID: screen,
+                    priority: 500u32,
+                    msecUntilFade: 1000u32,
+                    filledChiclets: (level * 100.0).round() as u32,
+                    totalChiclets: 100u32,
+                    locked: Bool::NO
+                ];
+            })
+        });
+    }
+
+    /// Ctrl+Tab, with Shift to go back.
+    pub fn tab(&mut self, next: bool) {
+        unsafe { key(48, if next { 0x40000 } else { 0x40000 | 0x20000 }) }
+    }
+}
+
+/// A proxy of OSDUIHelper, which draws the indicator. Owned for the life of the app.
+unsafe fn indicator_service() -> *mut AnyObject {
+    libc::dlopen(c"/System/Library/PrivateFrameworks/OSD.framework/OSD".as_ptr(), libc::RTLD_LAZY);
+    let made = autoreleasepool(|_| {
+        objc2::exception::catch(|| {
+            let service: *mut AnyObject = match AnyProtocol::get(c"OSDUIHelperProtocol") {
+                Some(p) => {
+                    let name = NSString::from_str("com.apple.OSDUIHelper");
+                    let c: *mut AnyObject = msg_send![class!(NSXPCConnection), alloc];
+                    let c: *mut AnyObject = msg_send![c, initWithMachServiceName: &*name, options: 0usize];
+                    let i: *mut AnyObject = msg_send![class!(NSXPCInterface), interfaceWithProtocol: p];
+                    let _: () = msg_send![c, setRemoteObjectInterface: i];
+                    let _: () = msg_send![c, resume];
+                    msg_send![c, remoteObjectProxy]
+                }
+                None => match AnyClass::get(c"OSDManager") {
+                    Some(c) => msg_send![c, sharedManager],
+                    None => null_mut(),
+                },
+            };
+            if !service.is_null() {
+                let _: *mut AnyObject = msg_send![service, retain];
+            }
+            service
+        })
+    });
+    made.unwrap_or(null_mut())
+}
+
+unsafe fn key(code: u16, flags: u64) {
+    for down in [true, false] {
+        let e = CGEventCreateKeyboardEvent(null(), code, down);
+        if !e.is_null() {
+            CGEventSetFlags(e, flags);
+            CGEventSetIntegerValueField(e, SOURCE_DATA, OURS);
+            CGEventPost(0, e);
+            CFRelease(e);
+        }
+    }
+}
+
+unsafe fn media_key(key: isize, flags: u64) {
+    autoreleasepool(|_| {
+        for state in [0xAisize, 0xB] {
+            let e: *mut AnyObject = msg_send![
+                class!(NSEvent),
+                otherEventWithType: 14usize,
+                location: NSPoint { x: 0.0, y: 0.0 },
+                modifierFlags: (state << 8) as usize | flags as usize,
+                timestamp: 0f64,
+                windowNumber: 0isize,
+                context: null::<AnyObject>(),
+                subtype: 8i16,
+                data1: key << 16 | state << 8,
+                data2: -1isize
+            ];
+            if !e.is_null() {
+                let cg: *mut CgEvent = msg_send![e, CGEvent];
+                CGEventPost(0, cg as Ref);
+            }
+        }
+    })
 }
